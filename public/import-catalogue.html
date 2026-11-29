@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Electric Plug — Catalogue Migration</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#182230;font:15px/1.5 Arial,sans-serif}.wrap{max-width:760px;margin:32px auto;padding:16px}.panel{background:#fff;border:1px solid #e3e8ef;border-radius:16px;padding:24px;box-shadow:0 8px 30px #15243a0c}h1{font-size:24px;margin:0 0 8px}p{color:#5c6878}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}.stat{background:#f5f7fb;border-radius:12px;padding:14px}.stat b{display:block;font-size:23px;color:#142b49}.stat span{font-size:12px;color:#64748b}label{display:block;font-weight:600;margin:14px 0 6px}input{width:100%;padding:13px;border:1px solid #ccd5e1;border-radius:9px;font-size:16px}button{width:100%;padding:14px;border:0;border-radius:9px;background:#155eef;color:white;font-size:15px;font-weight:700;margin-top:16px}button:disabled{opacity:.55}#status{white-space:pre-wrap;background:#f5f7fb;border-radius:10px;padding:14px;margin-top:16px;min-height:48px;color:#334155}.note{font-size:13px;color:#667085}.ok{color:#067647}.err{color:#b42318}@media(max-width:540px){.stats{grid-template-columns:1fr 1fr}.panel{padding:18px}}
+</style>
+</head>
+<body><main class="wrap"><section class="panel">
+<h1>The Electric Plug — Catalogue Migration</h1>
+<p>This private import page transfers the agreed supplier catalogue into the existing Firebase products collection. It does not delete or overwrite the 164 existing products.</p>
+<div class="stats">
+<div class="stat"><b id="total">1,121</b><span>Supplier records</span></div>
+<div class="stat"><b>832</b><span>Fouani Store</span></div>
+<div class="stat"><b>289</b><span>Jamara selected brands</span></div>
+</div>
+<p class="note">Jamara brands: Aeon, TCL, Daikin, Thermocool, Midea and Samsung. Twenty-seven products with no listed price will be imported as hidden drafts until their prices are confirmed.</p>
+<form id="login">
+<label for="email">Existing administrator email</label><input id="email" type="email" autocomplete="username" required>
+<label for="password">Administrator password</label><input id="password" type="password" autocomplete="current-password" required>
+<button id="loginBtn" type="submit">Sign in and verify administrator</button>
+</form>
+<button id="importBtn" hidden disabled>Import supplier catalogue into The Electric Plug</button>
+<div id="status">Sign in with the existing authorised Electric Plug administrator account. Your password is sent directly to Firebase Authentication and is not stored by this page.</div>
+</section></main>
+<script>
+const API_KEY="AIzaSyCx0t1uGNSQ1hsb7CJ-nFGFzXqnfeDWtVk";
+const PROJECT="the-electric-plug";
+const ROOT="https://firestore.googleapis.com/v1/projects/"+PROJECT+"/databases/(default)/documents";
+const DATA_URL="https://res.cloudinary.com/dshrculvx/raw/upload/v1795954227/electricplug-migration-2026-11.json";
+const $=id=>document.getElementById(id);
+let token="",adminEmail="",catalog=null;
+function say(s,kind=""){ $("status").textContent=s; $("status").className=kind; }
+function value(v){if(v===null)return{nullValue:null};if(typeof v==="string")return{stringValue:v};if(typeof v==="boolean")return{booleanValue:v};if(typeof v==="number")return Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v};if(Array.isArray(v))return{arrayValue:{values:v.map(value)}};return{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,value(x)]))}};}
+async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{...(opts.headers||{}),...(token?{Authorization:"Bearer "+token}:{} )}});const t=await r.text();if(!r.ok)throw new Error("HTTP "+r.status+": "+t.slice(0,350));return t?JSON.parse(t):{};}
+async function listCollection(name){const d=await api(ROOT+"/"+name+"?pageSize=1000&key="+API_KEY);return d.documents||[];}
+function fieldsOf(d){const o={};for(const [k,v] of Object.entries(d.fields||{})){o[k]=v.stringValue??v.booleanValue??v.integerValue??v.doubleValue??"";}return o;}
+async function commit(writes){if(!writes.length)return;await api(ROOT+":commit?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes})});}
+function docName(collection,id){return "projects/"+PROJECT+"/databases/(default)/documents/"+collection+"/"+id;}
+function slug(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"item";}
+function department(c){if(/air condition|split ac|standing ac/i.test(c))return"Air Condition";if(/power|generator|inverter/i.test(c))return"Power Solution";if(/kitchen|cooker|small appliance/i.test(c))return"Kitchen Gadgets";return"Home & Office Appliances";}
+function productFields(p){
+ const now=new Date().toISOString(), imgs=p.images&&p.images.length?p.images:(p.image?[p.image]:[]);
+ const stock=p.stock==null?(p.sourceAvailable?1:0):Number(p.stock);
+ const f={name:p.name,brand:p.brand,category:p.category,department:department(p.category),description:p.description||"",overview:p.description||"",price:Number(p.price||0),originalPrice:Number(p.originalPrice||p.price||0),image:imgs[0]||"",imgUrl:imgs[0]||"",images:imgs,stock,stockStatus:p.stockStatus||"Availability not supplied",stockCountNotProvided:p.source==="Jamara Home",unlimited_stock:false,is_hidden:!!p.is_hidden,featured:false,featuredPosition:null,badge:"",rating:0,reviews:0,sales:0,colors:[],features:[],specs:{},currency:"NGN",migrationSource:p.migrationSource,migrationSourceId:p.migrationSourceId,migrationSourceUrl:p.migrationSourceUrl,createdAt:now,updatedAt:now};
+ if(p.sku)f.sku=p.sku;if(p.model)f.model=p.model;if(p.sourceVendor)f.sourceVendor=p.sourceVendor;if(p.migrationNote)f.migrationNote=p.migrationNote;
+ return Object.fromEntries(Object.entries(f).map(([k,v])=>[k,value(v)]));
+}
+async function batchExisting(ids){const names=ids.map(id=>docName("products",id));const r=await fetch(ROOT+":batchGet?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({documents:names})});const t=await r.text();if(!r.ok)throw new Error("Could not check existing imported products: "+t.slice(0,300));return new Set(t.split("\n").filter(Boolean).map(x=>{try{return JSON.parse(x).found?.name?.split("/").pop()}catch{return null}}).filter(Boolean));}
+async function runImport(){
+ $("importBtn").disabled=true;
+ try{
+  if(!catalog){say("Loading supplier catalogue…");const r=await fetch(DATA_URL);if(!r.ok)throw new Error("Could not load supplier catalogue ("+r.status+")");catalog=await r.json();}
+  const products=catalog.products||[];
+  const oldBrands=await listCollection("brands"),oldCats=await listCollection("categories");
+  const brandNames=new Set(oldBrands.map(x=>(fieldsOf(x).name||"").toLowerCase()));
+  const catNames=new Set(oldCats.map(x=>(fieldsOf(x).name||"").toLowerCase()));
+  const brands=[...new Set(products.map(x=>x.brand).filter(Boolean))].filter(x=>!brandNames.has(x.toLowerCase()));
+  const cats=[...new Set(products.map(x=>x.category).filter(Boolean))].filter(x=>!catNames.has(x.toLowerCase()));
+  const metadata=[];
+  brands.forEach((n,i)=>metadata.push({update:{name:docName("brands","migration_"+slug(n)),fields:{name:value(n),order:value(100+i),createdAt:value(new Date().toISOString()),migrationManaged:value(true)}},currentDocument:{exists:false}}));
+  cats.forEach((n,i)=>metadata.push({update:{name:docName("categories","migration_"+slug(n)),fields:{name:value(n),category:value(n),type:value("category"),department:value(department(n)),order:value(100+i),createdAt:value(new Date().toISOString()),migrationManaged:value(true)}},currentDocument:{exists:false}}));
+  if(metadata.length){for(let i=0;i<metadata.length;i+=100)await commit(metadata.slice(i,i+100));}
+  let added=0,skipped=0;
+  for(let i=0;i<products.length;i+=100){
+   const batch=products.slice(i,i+100);
+   const ids=batch.map(p=>"mig_"+(p.migrationSource==="Fouani Store"?"fouani_":"jamara_")+p.migrationSourceId);
+   const exists=await batchExisting(ids);
+   const writes=[];
+   batch.forEach((p,j)=>{if(exists.has(ids[j])){skipped++;return;}writes.push({update:{name:docName("products",ids[j]),fields:productFields(p)},currentDocument:{exists:false}});});
+   if(writes.length)await commit(writes);
+   added+=writes.length;
+   say("Importing… "+Math.min(i+batch.length,products.length)+" / "+products.length+" checked. Added "+added+", already present "+skipped+".");
+  }
+  say("Import complete. Added "+added+" products; skipped "+skipped+" already imported products. "+catalog.hiddenPendingPrice+" products are hidden because their supplier price was not listed. Existing products were left untouched.","ok");
+ }catch(e){say("Import stopped: "+e.message+"\nYou can safely retry after correcting the issue; imported product IDs are checked before adding duplicates.","err");}
+ $("importBtn").disabled=false;
+}
+$("login").addEventListener("submit",async e=>{
+ e.preventDefault();$("loginBtn").disabled=true;say("Checking administrator sign-in…");
+ try{
+  const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value.trim(),password:$("password").value,returnSecureToken:true})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error?.message||"Sign-in failed");
+  token=d.idToken;adminEmail=d.email||$("email").value.trim();
+  let profile={};
+  try{const u=await api(ROOT+"/users/"+d.localId+"?key="+API_KEY);profile=fieldsOf(u);}catch(e){}
+  if(profile.isAdmin!==true&&adminEmail.toLowerCase()!=="hassan@email.com"){token="";throw new Error("This account is not marked as an administrator in the Electric Plug user profile. Please use the authorised admin account.");}
+  $("password").value="";$("login").hidden=true;$("importBtn").hidden=false;$("importBtn").disabled=false;
+  const res=await fetch(DATA_URL);if(!res.ok)throw new Error("Catalogue file could not be loaded");catalog=await res.json();
+  say("Administrator verified: "+adminEmail+"\nCatalogue ready: "+catalog.totalRecords+" products. Press the import button when ready.","ok");
+ }catch(e){say(e.message,"err");$("loginBtn").disabled=false;}
+});
+$("importBtn").addEventListener("click",runImport);
+</script></body></html>
