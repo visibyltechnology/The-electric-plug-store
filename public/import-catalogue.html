@@ -7,7 +7,7 @@
 <p>This page imports the agreed supplier products into the existing Firebase catalogue. It does not delete or overwrite the 164 products already on the website.</p>
 <div class="stats"><div class="stat"><b>1,121</b><span>Supplier records</span></div><div class="stat"><b>832</b><span>Fouani Store</span></div><div class="stat"><b>289</b><span>Jamara selected brands</span></div></div>
 <p class="note">Jamara brands: Aeon, TCL, Daikin, Thermocool, Midea and Samsung. Twenty-seven products without a listed price will be imported as hidden drafts until their prices are confirmed.</p>
-<a class="link" href="/admin" target="_blank" rel="noopener">Open the existing admin dashboard</a>
+<p class="note" id="embeddedNote">This tool is running inside your administrator dashboard.</p><a class="link" href="/admin" target="_blank" rel="noopener">Open the existing admin dashboard</a>
 <button id="importBtn" hidden disabled>Import supplier catalogue into The Electric Plug</button>
 <div id="status">Checking for an existing administrator session… Open the admin dashboard, sign in there, then return to this page. This page never asks for or stores your password.</div>
 </section></main>
@@ -76,4 +76,5 @@ onAuthStateChanged(auth,async user=>{
   $("importBtn").hidden=false;$("importBtn").disabled=false;say("Administrator session verified: "+user.email+"\nCatalogue ready: "+catalog.totalRecords+" products. Press Import when ready.","ok");
  }catch(e){$("importBtn").hidden=true;say("Could not verify the administrator session: "+e.message,"err");}
 });
+if(new URLSearchParams(location.search).has("embedded"))document.querySelector("a.link")?.remove();
 </script></body></html>
