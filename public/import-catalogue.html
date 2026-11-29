@@ -70,7 +70,7 @@ onAuthStateChanged(auth,async user=>{
  try{
   token=await user.getIdToken();let profile={};
   try{profile=fieldsOf(await api(ROOT+"/users/"+user.uid+"?key="+API_KEY));}catch(e){}
-  const email=(user.email||"").toLowerCase(),admin=profile.isAdmin===true||email==="hassan@email.com"||email.includes("admin");
+  const email=(user.email||"").toLowerCase(),admin=profile.isAdmin===true||email==="electricplug.ng@gmail.com";
   if(!admin){token="";$("importBtn").hidden=true;say("Signed in as "+(user.email||"unknown user")+", but this account is not marked as an administrator. Sign in with the authorised Electric Plug admin account.","err");return;}
   const r=await fetch(DATA_URL);if(!r.ok)throw new Error("Supplier catalogue file could not be loaded");catalog=await r.json();
   $("importBtn").hidden=false;$("importBtn").disabled=false;say("Administrator session verified: "+user.email+"\nCatalogue ready: "+catalog.totalRecords+" products. Press Import when ready.","ok");
