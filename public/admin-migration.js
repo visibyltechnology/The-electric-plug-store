@@ -1,9 +1,12 @@
 (() => {
   "use strict";
   const onAdminPage = () => /^\/admin(?:\/|$)/i.test(window.location.pathname);
-  if (!onAdminPage()) return;
-
   const addLauncher = () => {
+    if (!onAdminPage()) {
+      document.getElementById("electricplug-catalogue-launcher")?.remove();
+      document.getElementById("electricplug-catalogue-overlay")?.remove();
+      return;
+    }
     if (document.getElementById("electricplug-catalogue-launcher")) return;
     const button = document.createElement("button");
     button.id = "electricplug-catalogue-launcher";
@@ -50,4 +53,13 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addLauncher);
   else addLauncher();
   new MutationObserver(addLauncher).observe(document.documentElement, { childList:true, subtree:true });
+  window.addEventListener("popstate", addLauncher);
+  for (const method of ["pushState","replaceState"]) {
+    const original = history[method];
+    history[method] = function(...args) {
+      const result = original.apply(this, args);
+      queueMicrotask(addLauncher);
+      return result;
+    };
+  }
 })();
