@@ -40,6 +40,29 @@
     frame.title = "Supplier catalogue migration";
     frame.src = "/import-catalogue.html?embedded=1";
     frame.style.cssText = "border:0;width:100%;height:calc(100% - 54px);flex:1;background:#f4f6fa";
+    // The dashboard button is the user's explicit instruction to begin the agreed migration.
+    // Wait until Firebase confirms the signed-in administrator and enables the importer button.
+    frame.addEventListener("load", () => {
+      let attempts = 0;
+      const timer = window.setInterval(() => {
+        attempts++;
+        try {
+          const doc = frame.contentDocument;
+          const importButton = doc && doc.getElementById("importBtn");
+          const status = doc && doc.getElementById("status");
+          if (importButton && !importButton.hidden && !importButton.disabled) {
+            window.clearInterval(timer);
+            importButton.click();
+            return;
+          }
+          if (status && /no administrator session|not marked as an administrator|could not verify/i.test(status.textContent)) {
+            window.clearInterval(timer);
+            return;
+          }
+        } catch (_) {}
+        if (attempts >= 120) window.clearInterval(timer);
+      }, 500);
+    });
     const dismiss = () => overlay.remove();
     close.addEventListener("click", dismiss);
     overlay.addEventListener("click", e => { if (e.target === overlay) dismiss(); });
