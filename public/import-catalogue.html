@@ -43,7 +43,10 @@ async function runImport(){
  $("importBtn").disabled=true;
  try{
   if(!catalog){say("Loading supplier catalogue…");const r=await fetch(DATA_URL);if(!r.ok)throw new Error("Could not load supplier catalogue ("+r.status+")");catalog=await r.json();}
-  const products=catalog.products||[],oldBrands=await listCollection("brands"),oldCats=await listCollection("categories");
+  const products=catalog.products||[],oldBrands=await listCollection("brands"),oldCats=await listCollection("categories"),oldProducts=await listCollection("products");
+  const oldNames=oldProducts.map(d=>{const f=fieldsOf(d);return{brand:String(f.brand||"").toLowerCase(),name:String(f.name||"").toLowerCase().replace(/[^a-z0-9]/g,"")};});
+  const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const existsInStore=p=>{const n=norm(p.name),b=String(p.brand||"").toLowerCase();return oldNames.some(x=>x.brand===b&&n.length>20&&x.name.length>20&&(n===x.name||n.includes(x.name)||x.name.includes(n)));};
   const brandNames=new Set(oldBrands.map(x=>(fieldsOf(x).name||"").toLowerCase())),catNames=new Set(oldCats.map(x=>(fieldsOf(x).name||"").toLowerCase()));
   const brands=[...new Map(products.map(x=>[String(x.brand||"").toLowerCase(),x.brand]).filter(x=>x[1])).values()].filter(x=>!brandNames.has(x.toLowerCase()));
   const cats=[...new Map(products.map(x=>[String(x.category||"").toLowerCase(),x.category]).filter(x=>x[1])).values()].filter(x=>!catNames.has(x.toLowerCase()));
@@ -51,13 +54,13 @@ async function runImport(){
   brands.forEach((n,i)=>meta.push({update:{name:docName("brands","migration_"+slug(n)),fields:{name:value(n),order:value(100+i),createdAt:value(new Date().toISOString()),migrationManaged:value(true)}},currentDocument:{exists:false}}));
   cats.forEach((n,i)=>meta.push({update:{name:docName("categories","migration_"+slug(n)),fields:{name:value(n),category:value(n),type:value("category"),department:value(department(n)),order:value(100+i),createdAt:value(new Date().toISOString()),migrationManaged:value(true)}},currentDocument:{exists:false}}));
   for(let i=0;i<meta.length;i+=100)await commit(meta.slice(i,i+100));
-  let added=0,skipped=0;
+  let added=0,skipped=0,duplicates=0;
   for(let i=0;i<products.length;i+=100){
    const batch=products.slice(i,i+100),ids=batch.map(p=>"mig_"+(p.migrationSource==="Fouani Store"?"fouani_":"jamara_")+p.migrationSourceId),exists=await batchExisting(ids),writes=[];
-   batch.forEach((p,j)=>{if(exists.has(ids[j])){skipped++;return;}writes.push({update:{name:docName("products",ids[j]),fields:productFields(p)},currentDocument:{exists:false}});});
-   await commit(writes);added+=writes.length;say("Importing… "+Math.min(i+batch.length,products.length)+" / "+products.length+" checked. Added "+added+", already present "+skipped+".");
+   batch.forEach((p,j)=>{if(existsInStore(p)){duplicates++;return;}if(exists.has(ids[j])){skipped++;return;}writes.push({update:{name:docName("products",ids[j]),fields:productFields(p)},currentDocument:{exists:false}});});
+   await commit(writes);added+=writes.length;say("Importing… "+Math.min(i+batch.length,products.length)+" / "+products.length+" checked. Added "+added+", existing catalogue matches "+duplicates+", already imported "+skipped+".");
   }
-  say("Import complete. Added "+added+" products; skipped "+skipped+" already imported products. "+catalog.hiddenPendingPrice+" products remain hidden because the supplier did not list a price. Existing products were left untouched.","ok");
+  say("Import complete. Added "+added+" products; skipped "+duplicates+" that already existed in the store and "+skipped+" already imported. "+catalog.hiddenPendingPrice+" products remain hidden because the supplier did not list a price. Existing products were left untouched.","ok");
  }catch(e){say("Import stopped: "+e.message+"\nYou can retry safely; existing migration IDs are checked before new products are added.","err");}
  $("importBtn").disabled=false;
 }
