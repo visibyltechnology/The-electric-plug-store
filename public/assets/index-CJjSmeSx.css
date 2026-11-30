@@ -42,3 +42,16 @@
   .bb-cta { font-size: 9px; }
   .bb-icon { display: none; }
 }
+
+
+/* Mobile shop catalogue: keep the default grid at two columns.
+   Preserve the explicit List View toggle when it is selected. */
+@media (max-width: 768px) {
+  .shop-main .product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+  .shop-main:has(.view-btn[title="List View"].active) .product-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
